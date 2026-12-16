@@ -1,7 +1,7 @@
 --=============================================================
---  BGS CLIENT  —  v2.3.3  (Delta / mobile, TAB FIX BUILD)
+--  BGS CLIENT  —  v2.3.4  (Delta / mobile, INPUT FALLBACK BUILD)
 --=============================================================
-local VERSION = "2.3.3"
+local VERSION = "2.3.4"
 
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -86,6 +86,13 @@ local function isPress(i)
 		or i.UserInputType == Enum.UserInputType.Touch
 end
 
+local function insideRect(pos, obj)
+	if not obj or not obj.Parent then return false end
+	local ap, as = obj.AbsolutePosition, obj.AbsoluteSize
+	return pos.X >= ap.X and pos.X <= ap.X + as.X
+		and pos.Y >= ap.Y and pos.Y <= ap.Y + as.Y
+end
+
 --=============================================================
 --  GUI PARENT  (Delta-safe)
 --=============================================================
@@ -104,6 +111,13 @@ local gui = new("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	DisplayOrder = 999,
 }, resolveGui())
+
+-- Billboard ESP butuh PlayerGui supaya pasti ke-render
+local espParent
+do
+	local ok, pg = pcall(function() return LP:WaitForChild("PlayerGui", 5) end)
+	espParent = (ok and pg) or gui
+end
 
 local uiScale = new("UIScale", { Scale = 1 }, gui)
 
@@ -182,8 +196,8 @@ local WIN_W, WIN_H = 330, 470
 
 local toggleBtn = corner(new("TextButton", {
 	Name = "Toggle",
-	Size = UDim2.fromOffset(52, 52),
-	Position = UDim2.new(1, -66, 0.32, 0),
+	Size = UDim2.fromOffset(56, 56),
+	Position = UDim2.new(1, -70, 0.32, 0),
 	BackgroundColor3 = BG,
 	Text = "BGS",
 	TextColor3 = ACCENT,
@@ -193,7 +207,7 @@ local toggleBtn = corner(new("TextButton", {
 	Active = true,
 	BorderSizePixel = 0,
 	ZIndex = 300,
-}, gui), 26)
+}, gui), 28)
 stroke(toggleBtn, ACCENT, 1.5, 0.4)
 gradient(toggleBtn, Color3.fromRGB(30, 34, 40), BG, 90)
 
@@ -314,14 +328,17 @@ do
 	end))
 end
 
--- tab bar
+--=============================================================
+--  TAB BAR
+--=============================================================
 local tabBar = new("Frame", {
-	Size = UDim2.new(1, 0, 0, 34),
+	Name = "TabBar",
+	Size = UDim2.new(1, 0, 0, 38),
 	Position = UDim2.fromOffset(0, 46),
 	BackgroundColor3 = Color3.fromRGB(22, 25, 30),
 	BorderSizePixel = 0,
 	Active = true,
-	ZIndex = 50,
+	ZIndex = 100,
 }, win)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
@@ -329,19 +346,29 @@ new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 	VerticalAlignment = Enum.VerticalAlignment.Center,
 }, tabBar)
-pad(tabBar, 6, 0, 6, 0)
+pad(tabBar, 6, 4, 6, 4)
+
+-- satu permukaan sentuh untuk seluruh tab bar
+local tabHit = new("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	AutoButtonColor = false,
+	Active = true,
+	ZIndex = 120,
+}, tabBar)
 
 local tabIndicator = corner(new("Frame", {
 	Size = UDim2.new(0, 60, 0, 2),
-	Position = UDim2.fromOffset(6, 78),
+	Position = UDim2.fromOffset(6, 80),
 	BackgroundColor3 = ACCENT,
 	BorderSizePixel = 0,
-	ZIndex = 52,
+	ZIndex = 105,
 }, win), 2)
 
 local holder = new("Frame", {
-	Size = UDim2.new(1, 0, 1, -80),
-	Position = UDim2.fromOffset(0, 80),
+	Size = UDim2.new(1, 0, 1, -84),
+	Position = UDim2.fromOffset(0, 84),
 	BackgroundTransparency = 1,
 	ZIndex = 41,
 }, win)
@@ -375,14 +402,14 @@ local function makePage(id)
 	return page
 end
 
-local selectTab  -- forward declare (dipakai di makeTab)
+local selectTab
 
 local function makeTab(id, label)
 	local btn = new("TextButton", {
 		Name = "Tab_" .. id,
-		Size = UDim2.new(0.25, -6, 0, 28),
+		Size = UDim2.new(0.25, -6, 0, 30),
 		BackgroundColor3 = ACCENT_DIM,
-		BackgroundTransparency = 1,
+		BackgroundTransparency = 0.94,
 		Text = label,
 		TextColor3 = MUTED,
 		Font = FONT_BOLD,
@@ -393,42 +420,47 @@ local function makeTab(id, label)
 		ZIndex = 51,
 	}, tabBar)
 	corner(btn, 7)
-
-	-- feedback tekan
-	btn.InputBegan:Connect(function(i)
-		if isPress(i) then
-			Tween:Create(btn, TweenInfo.new(0.1), { BackgroundTransparency = 0.75 }):Play()
-		end
-	end)
-	btn.InputEnded:Connect(function(i)
-		if isPress(i) then
-			Tween:Create(btn, TweenInfo.new(0.12), { BackgroundTransparency = 1 }):Play()
-		end
-	end)
-
-	-- INI YANG HILANG DI BUILD LAMA: tab tidak pernah disambung ke selectTab
-	btn.MouseButton1Click:Connect(function() selectTab(id) end)
-
 	tabs[id] = btn
 	return btn
 end
 
--- indikator dihitung deterministik, bukan dari AbsolutePosition
 function selectTab(id)
+	local idx = table.find(TAB_IDS, id)
+	if not idx then return end
 	for tid, page in pairs(pages) do page.Visible = (tid == id) end
 	for tid, btn in pairs(tabs) do
 		btn.TextColor3 = (tid == id) and ACCENT or MUTED
+		Tween:Create(btn, TweenInfo.new(0.12), {
+			BackgroundTransparency = (tid == id) and 0.82 or 0.94,
+		}):Play()
 	end
-	local idx = table.find(TAB_IDS, id)
-	if not idx then return end
 	local slot = (WIN_W - 12) / #TAB_IDS
-	local x = 6 + (idx - 1) * slot
-	local w = slot - 4
 	Tween:Create(tabIndicator, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {
-		Position = UDim2.fromOffset(x + 2, 78),
-		Size = UDim2.fromOffset(w, 2),
+		Position = UDim2.fromOffset(6 + (idx - 1) * slot + 2, 80),
+		Size = UDim2.fromOffset(slot - 4, 2),
 	}):Play()
 end
+
+local function tabIndexAt(x)
+	local rel = x - tabBar.AbsolutePosition.X
+	local w = math.max(tabBar.AbsoluteSize.X, 1)
+	return math.clamp(math.floor(rel / (w / #TAB_IDS)) + 1, 1, #TAB_IDS)
+end
+
+local lastSwitch = 0
+local function switchTo(id)
+	if not id then return end
+	if os.clock() - lastSwitch < 0.06 then return end
+	lastSwitch = os.clock()
+	selectTab(id)
+end
+
+tabHit.InputBegan:Connect(function(i)
+	if isPress(i) then switchTo(TAB_IDS[tabIndexAt(i.Position.X)]) end
+end)
+tabHit.MouseButton1Click:Connect(function()
+	switchTo(TAB_IDS[tabIndexAt(UIS:GetMouseLocation().X)])
+end)
 
 --=============================================================
 --  WIDGETS
@@ -748,7 +780,7 @@ local function buildEsp(plr)
 		Size = UDim2.fromOffset(90, 40),
 		StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0),
 		MaxDistance = 600,
-	}, gui)
+	}, espParent)
 
 	local nameLbl = new("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 14),
@@ -872,7 +904,7 @@ local function updateAim()
 	aiming = state.aim and (state.autoAim or held)
 end
 
-conn(UIS.InputBegan:Connect(function(i, gp)
+conn(UIS.InputBegan:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.Touch then
 		touchCount = touchCount + 1
 	elseif i.UserInputType == Enum.UserInputType.MouseButton2 then
@@ -1056,7 +1088,7 @@ button(miscPage, "Unload BGS", function()
 end)
 
 --=============================================================
---  WINDOW TOGGLE + UNLOAD
+--  WINDOW TOGGLE + GLOBAL INPUT FALLBACK + UNLOAD
 --=============================================================
 local winOpen = true
 local function setWin(open)
@@ -1067,6 +1099,25 @@ end
 
 closeBtn.MouseButton1Click:Connect(function() setWin(false) end)
 toggleBtn.MouseButton1Click:Connect(function() setWin(not winOpen) end)
+
+-- FALLBACK: kalau GUI tidak menerima input sama sekali di executor,
+-- tap tetap dideteksi lewat rect manual di sini.
+conn(UIS.InputBegan:Connect(function(i)
+	if not isPress(i) then return end
+	local pos = i.Position
+
+	if insideRect(pos, toggleBtn) then
+		setWin(not winOpen)
+		return
+	end
+	if not winOpen then return end
+
+	if insideRect(pos, tabBar) then
+		switchTo(TAB_IDS[tabIndexAt(pos.X)])
+	elseif insideRect(pos, closeBtn) then
+		setWin(false)
+	end
+end))
 
 destroy = function()
 	if VG.BGS then VG.BGS = nil end
