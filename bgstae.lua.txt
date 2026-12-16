@@ -1,7 +1,7 @@
 --=============================================================
---  BGS CLIENT  —  v2.3.2  (Delta / mobile, FIXED BUILD)
+--  BGS CLIENT  —  v2.3.3  (Delta / mobile, TAB FIX BUILD)
 --=============================================================
-local VERSION = "2.3.2"
+local VERSION = "2.3.3"
 
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -190,8 +190,9 @@ local toggleBtn = corner(new("TextButton", {
 	Font = FONT_BOLD,
 	TextSize = 12,
 	AutoButtonColor = false,
+	Active = true,
 	BorderSizePixel = 0,
-	ZIndex = 50,
+	ZIndex = 300,
 }, gui), 26)
 stroke(toggleBtn, ACCENT, 1.5, 0.4)
 gradient(toggleBtn, Color3.fromRGB(30, 34, 40), BG, 90)
@@ -212,7 +213,7 @@ local header = new("Frame", {
 	Size = UDim2.new(1, 0, 0, 46),
 	BackgroundColor3 = HEADER_BG,
 	BorderSizePixel = 0,
-	ZIndex = 41,
+	ZIndex = 45,
 }, win)
 corner(header, 14)
 new("Frame", {
@@ -220,14 +221,14 @@ new("Frame", {
 	Position = UDim2.new(0, 0, 1, -16),
 	BackgroundColor3 = HEADER_BG,
 	BorderSizePixel = 0,
-	ZIndex = 41,
+	ZIndex = 45,
 }, header)
 new("Frame", {
 	Size = UDim2.new(1, 0, 0, 1),
 	Position = UDim2.new(0, 0, 1, 0),
 	BackgroundColor3 = STROKE,
 	BorderSizePixel = 0,
-	ZIndex = 41,
+	ZIndex = 45,
 }, header)
 
 local mark = corner(new("Frame", {
@@ -235,7 +236,7 @@ local mark = corner(new("Frame", {
 	Position = UDim2.fromOffset(12, 10),
 	BackgroundColor3 = ACCENT,
 	BorderSizePixel = 0,
-	ZIndex = 42,
+	ZIndex = 46,
 }, header), 7)
 gradient(mark, ACCENT, ACCENT_DARK, 90)
 new("TextLabel", {
@@ -245,7 +246,7 @@ new("TextLabel", {
 	TextColor3 = Color3.fromRGB(10, 20, 15),
 	Font = FONT_BOLD,
 	TextSize = 15,
-	ZIndex = 43,
+	ZIndex = 47,
 }, mark)
 
 new("TextLabel", {
@@ -257,7 +258,7 @@ new("TextLabel", {
 	Font = FONT_BOLD,
 	TextSize = 13,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 42,
+	ZIndex = 46,
 }, header)
 
 new("TextLabel", {
@@ -269,7 +270,7 @@ new("TextLabel", {
 	Font = FONT,
 	TextSize = 10,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 42,
+	ZIndex = 46,
 }, header)
 
 local closeBtn = corner(new("TextButton", {
@@ -281,8 +282,9 @@ local closeBtn = corner(new("TextButton", {
 	TextSize = 18,
 	Font = FONT_BOLD,
 	AutoButtonColor = false,
+	Active = true,
 	BorderSizePixel = 0,
-	ZIndex = 43,
+	ZIndex = 47,
 }, header), 8)
 
 -- drag (skala-aware, aman di mobile)
@@ -318,7 +320,8 @@ local tabBar = new("Frame", {
 	Position = UDim2.fromOffset(0, 46),
 	BackgroundColor3 = Color3.fromRGB(22, 25, 30),
 	BorderSizePixel = 0,
-	ZIndex = 41,
+	Active = true,
+	ZIndex = 50,
 }, win)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
@@ -326,14 +329,14 @@ new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 	VerticalAlignment = Enum.VerticalAlignment.Center,
 }, tabBar)
-pad(tabBar, 8, 0, 8, 0)
+pad(tabBar, 6, 0, 6, 0)
 
 local tabIndicator = corner(new("Frame", {
 	Size = UDim2.new(0, 60, 0, 2),
-	Position = UDim2.fromOffset(8, 32),
+	Position = UDim2.fromOffset(6, 78),
 	BackgroundColor3 = ACCENT,
 	BorderSizePixel = 0,
-	ZIndex = 45,
+	ZIndex = 52,
 }, win), 2)
 
 local holder = new("Frame", {
@@ -372,34 +375,57 @@ local function makePage(id)
 	return page
 end
 
+local selectTab  -- forward declare (dipakai di makeTab)
+
 local function makeTab(id, label)
 	local btn = new("TextButton", {
-		Size = UDim2.new(0.25, -2, 0, 26),
+		Name = "Tab_" .. id,
+		Size = UDim2.new(0.25, -6, 0, 28),
+		BackgroundColor3 = ACCENT_DIM,
 		BackgroundTransparency = 1,
 		Text = label,
 		TextColor3 = MUTED,
 		Font = FONT_BOLD,
 		TextSize = 11,
 		AutoButtonColor = false,
-		ZIndex = 43,
+		Active = true,
+		BorderSizePixel = 0,
+		ZIndex = 51,
 	}, tabBar)
+	corner(btn, 7)
+
+	-- feedback tekan
+	btn.InputBegan:Connect(function(i)
+		if isPress(i) then
+			Tween:Create(btn, TweenInfo.new(0.1), { BackgroundTransparency = 0.75 }):Play()
+		end
+	end)
+	btn.InputEnded:Connect(function(i)
+		if isPress(i) then
+			Tween:Create(btn, TweenInfo.new(0.12), { BackgroundTransparency = 1 }):Play()
+		end
+	end)
+
+	-- INI YANG HILANG DI BUILD LAMA: tab tidak pernah disambung ke selectTab
+	btn.MouseButton1Click:Connect(function() selectTab(id) end)
+
 	tabs[id] = btn
 	return btn
 end
 
 -- indikator dihitung deterministik, bukan dari AbsolutePosition
-local function selectTab(id)
+function selectTab(id)
 	for tid, page in pairs(pages) do page.Visible = (tid == id) end
 	for tid, btn in pairs(tabs) do
 		btn.TextColor3 = (tid == id) and ACCENT or MUTED
 	end
 	local idx = table.find(TAB_IDS, id)
 	if not idx then return end
-	local slot = (WIN_W - 16) / #TAB_IDS
-	local x = 8 + (idx - 1) * slot + 2
-	local w = slot - 2
+	local slot = (WIN_W - 12) / #TAB_IDS
+	local x = 6 + (idx - 1) * slot
+	local w = slot - 4
 	Tween:Create(tabIndicator, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {
-		Position = UDim2.fromOffset(x, 32),
+		Position = UDim2.fromOffset(x + 2, 78),
 		Size = UDim2.fromOffset(w, 2),
 	}):Play()
 end
@@ -455,6 +481,7 @@ local function toggle(parent, label, default, callback)
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
+		Active = true,
 		ZIndex = 2,
 	}, r)
 
@@ -570,6 +597,7 @@ local function slider(parent, label, min, max, default, decimals, callback)
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
+		Active = true,
 		ZIndex = 4,
 	}, r)
 
@@ -650,7 +678,9 @@ local function dropdown(parent, label, options, default, callback)
 		Font = FONT_BOLD,
 		TextSize = 10,
 		AutoButtonColor = false,
+		Active = true,
 		BorderSizePixel = 0,
+		ZIndex = 2,
 	}, r), 6)
 
 	local idx = table.find(options, default) or 1
@@ -684,6 +714,7 @@ local function button(parent, label, callback)
 		Font = FONT_BOLD,
 		TextSize = 11,
 		AutoButtonColor = false,
+		Active = true,
 		BorderSizePixel = 0,
 	}, parent), 8)
 	stroke(b, ACCENT, 1, 0.6)
@@ -880,6 +911,7 @@ local fovCircle = new("Frame", {
 	Size = UDim2.fromOffset(state.fov * 2, state.fov * 2),
 	BackgroundTransparency = 1,
 	Visible = false,
+	Active = false,
 	ZIndex = 10,
 }, gui)
 corner(fovCircle, 999999)
